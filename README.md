@@ -1,138 +1,176 @@
 # @eondeed/sdk
 
-[中文](README.zh-CN.md)
+**Fudan University · Distributed Systems (SOFT620028)**
 
-TypeScript SDK for [EonDeed](https://www.eondeed.com), a blockchain for warehouse receipts. Every transaction carries post-quantum signatures: ML-DSA-44, plus SLH-DSA-SHA2-128s for long-lived receipts.
+**Student ID** 25263050046 · **Name** 陶莉
 
-- Query blocks, transactions, accounts and receipts.
-- Register accounts, make payments, and issue, transfer and redeem receipts.
-- Keep documents and attachments off-chain, encrypted for the accounts you choose.
-- Works in browsers and in Node.js 22 or later.
+[中文](https://github.com/eondeed/sdk/blob/main/README.zh-CN.md) · [Quick start](https://docs.eondeed.com/en/quickstart/) · [SDK guide](https://docs.eondeed.com/en/sdk/) · [Block explorer](https://explorer.eondeed.com/)
 
-> EonDeed is a test network and its coins have no value. Neither this package nor [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum), which does the post-quantum math, has been independently audited.
+[![npm](https://img.shields.io/npm/v/%40eondeed%2Fsdk)](https://www.npmjs.com/package/@eondeed/sdk)
+[![Monthly downloads](https://img.shields.io/npm/dm/%40eondeed%2Fsdk)](https://www.npmjs.com/package/@eondeed/sdk)
+[![GitHub release](https://img.shields.io/github/v/release/eondeed/sdk?label=release)](https://github.com/eondeed/sdk/releases/latest)
+[![CI](https://github.com/eondeed/sdk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/eondeed/sdk/actions/workflows/ci.yml)
+[![Node.js ≥22](https://img.shields.io/badge/Node.js-%E2%89%A522-3C873A)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-types%20included-3178C6)](https://github.com/eondeed/sdk/blob/main/src/index.ts)
+[![MIT](https://img.shields.io/badge/license-MIT-3868AB)](https://github.com/eondeed/sdk/blob/main/LICENSE)
+[![SDK docs](https://img.shields.io/badge/docs-SDK-132337)](https://docs.eondeed.com/en/sdk/)
+
+Use this TypeScript SDK to query [EonDeed](https://www.eondeed.com/), a test network for warehouse receipts. Register accounts, send payments and manage receipts from issuance to redemption. The SDK signs transactions locally and encrypts documents and attachments for the recipients you choose.
+
+> Test coins have no monetary value. Use fictional data and separate test accounts. The SDK and its [post-quantum dependency](https://github.com/paulmillr/noble-post-quantum) have not undergone an independent audit for this project.
 
 ## Install
 
-```bash
-npm install https://github.com/eondeed/sdk/releases/download/v0.1.0/eondeed-sdk-0.1.0.tgz
+Use Node.js 22 or later and ES modules. In a new directory, install [@eondeed/sdk from npm](https://www.npmjs.com/package/@eondeed/sdk).
+
+```sh
+npm install @eondeed/sdk
 ```
 
-## Query
+## Read the latest block height
 
-```ts
-import { createHttpApi, formatAmount } from "@eondeed/sdk";
+Save this as `query.mjs` and run `node query.mjs`. You don't need an account or any test coins.
+
+```js
+import { createHttpApi } from "@eondeed/sdk";
 
 const api = createHttpApi("https://api.eondeed.com");
-const { height, totals } = await api.summary();
-const { balance } = await api.account(address);
-console.log(`block ${height}, ${totals.txs} transactions, balance ${formatAmount(balance)} RWC`);
+const { chain_id, height, indexed, totals } = await api.summary();
+console.log({ chain_id, height, indexed, transactions: totals.txs });
 ```
 
-Amounts are in the smallest unit: 1 RWC is 1,000,000 units.
+Look for `eondeed-testnet-1`. The node's latest block is `height`. The explorer has processed transactions through `indexed`, which can lag behind.
 
-## Send a transaction
+## Send a payment and transfer a warehouse receipt
 
-```ts
-import { Account, connect, encryptKeyfile, parseAmount } from "@eondeed/sdk";
+Save the next script as `demo.mjs`. It creates two encrypted wallet files, then signs and sends six test transactions. Run it in a private directory and keep the files together to resume after a network interruption.
 
-const chain = connect("https://rpc.eondeed.com", { chainId: "eondeed-testnet-1" });
+1. Set `DEMO_PASSWORD` to a strong test password using your local secret manager. Keep a backup of the password and the encrypted files. Never commit them.
+2. Run `node demo.mjs init` once. Copy the **issuer** address to the [faucet](https://www.eondeed.com/faucet) and wait for funding. The issuer pays the buyer 1.5 RWC to cover registration and transaction fees.
+3. Run `node demo.mjs run`. Each confirmed transaction prints its block height and ID. Search the [explorer](https://explorer.eondeed.com/) for those IDs. The final line, `redeemed true`, confirms the buyer holds the redeemed receipt.
 
-const me = Account.generate();
-await saveFile(await encryptKeyfile(me, "my-account", password)); // the only copy of your keys
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { Account, connect, decryptKeyfile, encryptKeyfile, formatAmount, parseAmount } from "@eondeed/sdk";
 
-// Get test coins for me.address at https://www.eondeed.com/faucet, then register once.
-await chain.send(await chain.signRegister(me));
+const password = process.env.DEMO_PASSWORD;
+if (!password) throw new Error("Set DEMO_PASSWORD first");
+const save = (file, data) => writeFile(file, JSON.stringify(data), { mode: 0o600, flag: "wx" });
+const load = async file => JSON.parse(await readFile(file, "utf8"));
 
-const tx = await chain.signPay(me, { to, amount: parseAmount("1.5rwc") });
-await saveText(tx.raw);
-const { height } = await chain.send(tx); // waits until it is in a block
+if (process.argv[2] === "init") {
+  for (const name of ["issuer", "buyer"]) {
+    const account = Account.generate();
+    await save(name + ".key.json", await encryptKeyfile(account, name, password));
+    console.log(name, account.address);
+  }
+} else if (process.argv[2] === "run") {
+  const chain = connect("https://rpc.eondeed.com", { chainId: "eondeed-testnet-1" });
+  const { chain_id } = await chain.info();
+  const issuer = await decryptKeyfile(await load("issuer.key.json"), password);
+  const buyer = await decryptKeyfile(await load("buyer.key.json"), password);
+  const { balance } = await chain.node.account(issuer.address);
+  console.log(chain_id, "issuer", formatAmount(balance), "RWC");
+  if (balance === "0") throw new Error("Fund the issuer first");
+
+  async function submit(name, prepare) {
+    const file = name + ".json";
+    let record;
+    try {
+      record = await load(file);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      const { tx, pkg } = await prepare();
+      record = { raw: tx.raw, pkg };
+      await save(file, record);
+    }
+    const receipt = await chain.send(record.raw);
+    console.log(name, receipt.status, receipt.height, receipt.txid);
+    return record.pkg;
+  }
+
+  await submit("register-issuer", async () => ({ tx: await chain.signRegister(issuer) }));
+  await submit("payment", async () => ({
+    tx: await chain.signPay(issuer, { to: buyer.address, amount: parseAmount("1.5rwc") }),
+  }));
+  await submit("register-buyer", async () => ({ tx: await chain.signRegister(buyer) }));
+  const pkg = await submit("issue", () => chain.signIssue(issuer, {
+    holder: issuer.address, retentionDays: 3650,
+    document: { number: "WR-001", goods: "Copper", weight_kg: 25000 },
+    files: [{ name: "inspection.txt", data: new TextEncoder().encode("Demo inspection") }],
+  }));
+  const assetId = pkg.asset_id;
+  const shared = await chain.grantPackage(issuer, pkg, buyer.address);
+  const { document } = await chain.openPackage(buyer, shared);
+  console.log(assetId, document.number);
+  await submit("transfer", async () => ({
+    tx: await chain.signTransfer(issuer, { assetId, to: buyer.address }),
+  }));
+  await submit("redeem", async () => ({ tx: await chain.signRedeem(buyer, { assetId }) }));
+  const asset = await chain.node.asset(assetId);
+  console.log(asset.status, asset.holder === buyer.address);
+} else {
+  throw new Error("Use node demo.mjs init or node demo.mjs run");
+}
 ```
 
-The `sign…` methods only sign. Save `tx.raw` before sending. If the connection drops or your program restarts, call `chain.send(raw)` with the same bytes: a node executes them at most once. Signing the payment again could pay twice.
+The wallet and the SDK share the same key file format. `account.exportSecrets()` exposes the raw private keys. Anyone with those keys controls the account.
 
-When `send` fails it throws a `TxError`:
+### What the example saves
 
-| `code` | What happened | `canReplace` |
+- A `sign…` method only signs. Each call to `submit` saves the signed transaction before sending it. The SDK uses integer units. `parseAmount("1.5rwc")` returns `1500000n` and `formatAmount` converts it back to RWC.
+- `issue.json` also holds the encrypted package. Only a commitment to its contents is recorded on-chain. Keep the original package to prove which files were used. `openPackage` checks it against that commitment.
+- The issuer and initial holder can read the package. `grantPackage` returns an additional copy the buyer can open. In an application, deliver that copy separately. A transfer changes ownership. It does not grant document access or revoke earlier access.
+- Use integer values in the document and strings for decimals. Up to 20 attachments are allowed, with limits of 20 MiB per file and 50 MiB total.
+- Transactions use ML-DSA-44. The SDK adds SLH-DSA-SHA2-128s for long-lived receipts. The testnet threshold is 3,650 days, inclusive. For other networks check `params.dual_sig_min_days` from `chain.info()`.
+
+### Recover from an interrupted submission
+
+Run `node demo.mjs run` again in the same directory. The script reads the original bytes and calls `chain.send(record.raw)`. The chain executes each transaction at most once. Signing a fresh payment can pay twice. Keep the files for a single run together and use a different directory for a new demo.
+
+If sending throws a `TxError`, check `canReplace`. Only `true` means the transaction can no longer take effect and a replacement is safe.
+
+| Code | Meaning | `canReplace` |
 |---|---|---|
-| `rejected` | The node refused it. | `true` |
-| `dropped` | The node accepted it, then removed it from its pool. | depends |
-| `unconfirmed` | The node accepted it, but it is not in a block yet. | `false` |
-| `unknown` | No clear answer. It may or may not have arrived. | `false` |
+| `rejected` | The node refused the transaction. | `true` |
+| `dropped` | The node removed it from the pool. | Check the error |
+| `unconfirmed` | Confirmation timed out. | `false` |
+| `unknown` | The node may have received it. | `false` |
 
-If `canReplace` is `true`, the transaction can never take effect and you can sign another one. If it is `false`, send the same transaction again.
+## Browser use
 
-## Receipts
+Use HTTPS or localhost for WebCrypto. The public API and RPC endpoints restrict cross-origin requests. Route requests from third-party sites through your server and keep signing in the browser. Registering an account or signing a long-lived receipt can take more than half a second. A Web Worker keeps the page responsive.
 
-```ts
-const { tx, assetId, pkg } = await chain.signIssue(me, {
-  holder, // a registered account
-  retentionDays: 3650,
-  document: { number: "WR-2026-000187", goods: "Copper cathode", weight_kg: 25000 },
-  files: [{ name: "inspection.pdf", data: pdf }], // optional
-});
-await saveText(tx.raw);
-await saveFile(pkg); // the document can't be proven without it
-await chain.send(tx);
-```
+## Other errors
 
-Only a commitment goes on-chain. The document and attachments are in `pkg`, which the issuer and the holder can open:
+SDK errors extend `EonDeedError`. Check `code` for the category. `NodeError` includes the node's `rpcCode`, while `ApiError` includes the query API's HTTP `status`.
 
-```ts
-const { document, files } = await chain.openPackage(holderAccount, pkg); // also checks it against the chain
-const shared = await chain.grantPackage(holderAccount, pkg, auditor); // lets one more account open it
-
-await chain.send(await chain.signTransfer(holderAccount, { assetId, to }));
-await chain.send(await chain.signRedeem(newHolderAccount, { assetId }));
-```
-
-- Numbers in a document must be integers. Write decimals as strings.
-- A receipt can have up to 20 attachments, 20 MiB each and 50 MiB in total.
-- Receipts kept for 3,650 days or longer need a second signature (SLH-DSA). The SDK adds it.
-- Access given with `grantPackage` can't be taken back.
-
-## Keys
-
-Key files use the same format as EonDeed Wallet, so an account can move between the two:
-
-```ts
-const me = await decryptKeyfile(await readFile("my-account.key.json", "utf8"), password);
-```
-
-`account.exportSecrets()` returns the raw keys. Anyone who has them controls the account.
-
-## In the browser
-
-- Serve the page over https or from localhost. Encryption uses WebCrypto, which is not available otherwise.
-- An SLH-DSA signature takes about half a second or more. Registering an account and signing for long-lived receipts are best done in a Web Worker.
-- `rpc.eondeed.com` and `api.eondeed.com` don't accept requests from other websites yet. For now, call them from a server or through your own proxy.
-
-## Errors
-
-Every error is an `EonDeedError` with a fixed `code`. `TxError`, `NodeError` (an error reported by the node) and `ApiError` (an error from the query API) extend it.
-
-| `code` | Meaning |
+| Code | Meaning |
 |---|---|
-| `invalid_argument` | An argument is wrong. Nothing was signed or sent. |
-| `not_registered`, `already_registered` | The account's public keys are not on-chain yet, or already are. |
-| `fee_too_high` | The fee is above `maxFee` (1 RWC unless you change it in `connect`). |
-| `wrong_chain` | The node or the package belongs to another chain. |
-| `network` | No usable answer from the node. |
-| `bad_answer` | The node sent something that can't be right, such as keys that don't match an address. |
-| `wrong_password` | Wrong password, or the key file was modified. |
-| `not_recipient`, `cannot_open` | The account may not open the package, or the package was modified. |
-| `document_mismatch` | The package is intact, but it is not the one recorded on-chain. |
-| `unsupported` | WebCrypto is not available, or the package has a newer format. |
+| `invalid_argument` | Check inputs before signing or sending. |
+| `not_registered`, `already_registered` | The account needs to register or has already registered. |
+| `fee_too_high` | The fee exceeds `maxFee` in `connect` (default 1 RWC). |
+| `wrong_chain` | The node or document package belongs to another chain. |
+| `network`, `offline` | No usable response from the node or query API. |
+| `bad_answer` | The response is inconsistent, for example an address does not match its keys. |
+| `wrong_password` | The password is incorrect or the key file has changed. |
+| `not_recipient`, `cannot_open` | Access is missing or package verification failed. |
+| `document_mismatch` | The package differs from the on-chain commitment. |
+| `unsupported` | WebCrypto is unavailable or the package format is too new. |
 
 ## Development
 
-```bash
-pnpm install
+Use pnpm 10.28.0 in a checkout of [eondeed/sdk](https://github.com/eondeed/sdk). The Go implementation generates `test/vectors.json`. Tests compare the encoded bytes and verify that both implementations reject invalid inputs.
+
+```sh
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
+pnpm pack
 ```
 
-`test/vectors.json` comes from the chain's Go implementation. The tests check that the SDK produces the same bytes and rejects the same inputs.
+`pnpm pack` builds JavaScript and type declarations, then creates a local archive. CI tests Node.js 22 and 24. Pushing a matching version tag also creates a GitHub release. npm publication is a separate step.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/eondeed/sdk/blob/main/LICENSE)

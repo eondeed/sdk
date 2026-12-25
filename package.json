@@ -1,17 +1,20 @@
 {
   "name": "@eondeed/sdk",
-  "version": "0.1.0",
-  "description": "Query the EonDeed chain, and sign and send transactions with post-quantum signatures.",
+  "version": "0.1.1",
+  "description": "TypeScript SDK for the EonDeed testnet. Query blocks and accounts, sign transactions, and issue, transfer or redeem warehouse receipts.",
   "keywords": [
     "eondeed",
     "blockchain",
     "post-quantum",
     "ml-dsa",
     "slh-dsa",
-    "warehouse-receipt"
+    "warehouse-receipt",
+    "typescript",
+    "testnet",
+    "json-rpc"
   ],
   "license": "MIT",
-  "homepage": "https://www.eondeed.com",
+  "homepage": "https://docs.eondeed.com/en/sdk/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/eondeed/sdk.git"

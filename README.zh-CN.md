@@ -1,138 +1,176 @@
 # @eondeed/sdk
 
-[English](README.md)
+**复旦大学 · 分布式系统（SOFT620028）**
 
-[EonDeed 恒契链](https://www.eondeed.com)的 TypeScript SDK。EonDeed 是登记仓单的区块链，每笔交易都带后量子签名：ML-DSA-44，长期仓单再加一个 SLH-DSA-SHA2-128s。
+**学号** 25263050046 · **姓名** 陶莉
 
-- 查询区块、交易、账户和仓单。
-- 登记账户、转账，签发、转让和核销仓单。
-- 仓单资料和附件不上链，加密后只有你指定的账户能打开。
-- 网页和 Node.js 22 以上都能用。
+[English](https://github.com/eondeed/sdk/blob/main/README.md) · [快速开始](https://docs.eondeed.com/zh/quickstart/) · [SDK 指南](https://docs.eondeed.com/zh/sdk/) · [区块浏览器](https://explorer.eondeed.com/)
 
-> EonDeed 目前是测试网，测试币没有价值。这个包和它使用的后量子密码库 [@noble/post-quantum](https://github.com/paulmillr/noble-post-quantum) 都没有经过独立审计。
+[![npm](https://img.shields.io/npm/v/%40eondeed%2Fsdk)](https://www.npmjs.com/package/@eondeed/sdk)
+[![Monthly downloads](https://img.shields.io/npm/dm/%40eondeed%2Fsdk)](https://www.npmjs.com/package/@eondeed/sdk)
+[![GitHub release](https://img.shields.io/github/v/release/eondeed/sdk?label=release)](https://github.com/eondeed/sdk/releases/latest)
+[![CI](https://github.com/eondeed/sdk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/eondeed/sdk/actions/workflows/ci.yml)
+[![Node.js ≥22](https://img.shields.io/badge/Node.js-%E2%89%A522-3C873A)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-types%20included-3178C6)](https://github.com/eondeed/sdk/blob/main/src/index.ts)
+[![MIT](https://img.shields.io/badge/license-MIT-3868AB)](https://github.com/eondeed/sdk/blob/main/LICENSE)
+[![SDK docs](https://img.shields.io/badge/docs-SDK-132337)](https://docs.eondeed.com/zh/sdk/)
+
+用这个 TypeScript SDK 查询[恒契链](https://www.eondeed.com/)上的区块、交易、账户和仓单。你可以登记账户、转账，或签发、转让和核销仓单。SDK 在本地签名，并为指定的接收人加密仓单资料和附件。
+
+> 恒契链目前是测试网，测试币没有实际价值。请用虚构资料和专用测试账户。本项目尚未对 SDK 和所用的[后量子密码库](https://github.com/paulmillr/noble-post-quantum)进行独立审计。
 
 ## 安装
 
-```bash
-npm install https://github.com/eondeed/sdk/releases/download/v0.1.0/eondeed-sdk-0.1.0.tgz
+使用 Node.js 22 或更高版本，按 ES 模块方式运行示例。在新目录中从 [npm](https://www.npmjs.com/package/@eondeed/sdk) 安装 SDK。
+
+```sh
+npm install @eondeed/sdk
 ```
 
-## 查询
+## 查询最新区块高度
 
-```ts
-import { createHttpApi, formatAmount } from "@eondeed/sdk";
+保存为 `query.mjs`，执行 `node query.mjs`。这一步无需账户或测试币。
+
+```js
+import { createHttpApi } from "@eondeed/sdk";
 
 const api = createHttpApi("https://api.eondeed.com");
-const { height, totals } = await api.summary();
-const { balance } = await api.account(address);
-console.log(`第 ${height} 块，共 ${totals.txs} 笔交易，余额 ${formatAmount(balance)} RWC`);
+const { chain_id, height, indexed, totals } = await api.summary();
+console.log({ chain_id, height, indexed, transactions: totals.txs });
 ```
 
-金额一律是最小单位，1 RWC 等于 1,000,000 个最小单位。
+输出中的链 ID 应为 `eondeed-testnet-1`。节点的最新区块高度是 `height`。浏览器已处理到 `indexed` 高度，交易统计可能稍有延迟。
 
-## 发交易
+## 转账并完成仓单流转
 
-```ts
-import { Account, connect, encryptKeyfile, parseAmount } from "@eondeed/sdk";
+将下方代码保存为 `demo.mjs`。脚本先生成两份加密的账户密钥文件，再签名并发送六笔测试交易。请在私人目录内运行，保留所有文件，方便断线后继续。
 
-const chain = connect("https://rpc.eondeed.com", { chainId: "eondeed-testnet-1" });
+1. 用本地密码管理工具把强口令写入环境变量 `DEMO_PASSWORD`。备份口令和加密密钥文件，避免将它们提交到代码仓库。
+2. 执行一次 `node demo.mjs init`。复制 **issuer** 后的地址，到[领取页](https://www.eondeed.com/faucet)领取测试币并等待到账。签发人会向买方支付 1.5 RWC，供买方登记和支付手续费。
+3. 执行 `node demo.mjs run`。每笔交易确认后都会打印区块高度和交易 ID，可在[区块浏览器](https://explorer.eondeed.com/)中搜索。最后一行显示 `redeemed true`，表示仓单已核销，持有人是买方。
 
-const me = Account.generate();
-await saveFile(await encryptKeyfile(me, "my-account", password)); // 密钥只有这一份，丢了找不回来
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { Account, connect, decryptKeyfile, encryptKeyfile, formatAmount, parseAmount } from "@eondeed/sdk";
 
-// 在 https://www.eondeed.com/faucet 给 me.address 领测试币，再登记一次。
-await chain.send(await chain.signRegister(me));
+const password = process.env.DEMO_PASSWORD;
+if (!password) throw new Error("Set DEMO_PASSWORD first");
+const save = (file, data) => writeFile(file, JSON.stringify(data), { mode: 0o600, flag: "wx" });
+const load = async file => JSON.parse(await readFile(file, "utf8"));
 
-const tx = await chain.signPay(me, { to, amount: parseAmount("1.5rwc") });
-await saveText(tx.raw);
-const { height } = await chain.send(tx); // 等到上链
+if (process.argv[2] === "init") {
+  for (const name of ["issuer", "buyer"]) {
+    const account = Account.generate();
+    await save(name + ".key.json", await encryptKeyfile(account, name, password));
+    console.log(name, account.address);
+  }
+} else if (process.argv[2] === "run") {
+  const chain = connect("https://rpc.eondeed.com", { chainId: "eondeed-testnet-1" });
+  const { chain_id } = await chain.info();
+  const issuer = await decryptKeyfile(await load("issuer.key.json"), password);
+  const buyer = await decryptKeyfile(await load("buyer.key.json"), password);
+  const { balance } = await chain.node.account(issuer.address);
+  console.log(chain_id, "issuer", formatAmount(balance), "RWC");
+  if (balance === "0") throw new Error("Fund the issuer first");
+
+  async function submit(name, prepare) {
+    const file = name + ".json";
+    let record;
+    try {
+      record = await load(file);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      const { tx, pkg } = await prepare();
+      record = { raw: tx.raw, pkg };
+      await save(file, record);
+    }
+    const receipt = await chain.send(record.raw);
+    console.log(name, receipt.status, receipt.height, receipt.txid);
+    return record.pkg;
+  }
+
+  await submit("register-issuer", async () => ({ tx: await chain.signRegister(issuer) }));
+  await submit("payment", async () => ({
+    tx: await chain.signPay(issuer, { to: buyer.address, amount: parseAmount("1.5rwc") }),
+  }));
+  await submit("register-buyer", async () => ({ tx: await chain.signRegister(buyer) }));
+  const pkg = await submit("issue", () => chain.signIssue(issuer, {
+    holder: issuer.address, retentionDays: 3650,
+    document: { number: "WR-001", goods: "Copper", weight_kg: 25000 },
+    files: [{ name: "inspection.txt", data: new TextEncoder().encode("Demo inspection") }],
+  }));
+  const assetId = pkg.asset_id;
+  const shared = await chain.grantPackage(issuer, pkg, buyer.address);
+  const { document } = await chain.openPackage(buyer, shared);
+  console.log(assetId, document.number);
+  await submit("transfer", async () => ({
+    tx: await chain.signTransfer(issuer, { assetId, to: buyer.address }),
+  }));
+  await submit("redeem", async () => ({ tx: await chain.signRedeem(buyer, { assetId }) }));
+  const asset = await chain.node.asset(assetId);
+  console.log(asset.status, asset.holder === buyer.address);
+} else {
+  throw new Error("Use node demo.mjs init or node demo.mjs run");
+}
 ```
 
-`sign` 开头的方法只签名，不发送。发送之前先把 `tx.raw` 存下来：断线或者程序重启之后，用 `chain.send(raw)` 把同一笔原样再发一次，节点最多只执行一次。重新签一笔则可能付两次。
+密钥文件与恒契链钱包兼容。调用 `account.exportSecrets()` 会导出未加密的私钥，任何拿到私钥的人都能控制账户。
 
-`send` 失败时抛出 `TxError`：
+### 示例保存了什么
 
-| `code` | 发生了什么 | `canReplace` |
+- 以 `sign` 开头的方法只负责签名。示例中的 `submit` 会先保存已签名的交易，再发送。SDK 用整数表示金额，1 RWC 等于 1,000,000 个最小单位。`parseAmount("1.5rwc")` 返回 `1500000n`，用 `formatAmount` 可换算回 RWC。
+- `issue.json` 还保存了加密的资料包。链上只登记资料的承诺值。请保留原包，以便证明签发时使用了哪些资料。`openPackage` 会核对链上承诺值。
+- 签发人和初始持有人都能打开资料包。`grantPackage` 生成买方也能打开的新副本，实际使用时要单独交付。转让仓单只改变持有人，不会自动授予资料访问权。已授予的访问权无法撤回。
+- 资料里的数字必须是整数，小数写成字符串。最多允许 20 个附件，每个不超过 20 MiB，总计不超过 50 MiB。
+- 交易使用 ML-DSA-44 签名。测试网上的存证期达到 3,650 天时，SDK 自动加上 SLH-DSA-SHA2-128s 签名。其他网络的阈值请查看 `chain.info()` 返回的 `params.dual_sig_min_days`。
+
+### 断线后继续提交
+
+在同一目录重新执行 `node demo.mjs run`。脚本会读取已保存的原文，调用 `chain.send(record.raw)` 重发。节点对同一笔交易最多执行一次。重新签名可能导致重复付款。要从头演示，请使用另一空目录，保留这一轮的文件。
+
+如果发送时抛出 `TxError`，检查 `canReplace`。只有它为 `true` 时，才能确定原交易不会再生效，可以另签一笔。
+
+| 错误码 | 含义 | `canReplace` |
 |---|---|---|
-| `rejected` | 节点拒绝了它 | `true` |
-| `dropped` | 节点收下后又移出了交易池 | 看情况 |
-| `unconfirmed` | 节点收下了，还没有上链 | `false` |
-| `unknown` | 没有明确的答复，不知道送到没有 | `false` |
+| `rejected` | 节点拒绝了交易。 | `true` |
+| `dropped` | 节点已将交易移出交易池。 | 查看错误对象 |
+| `unconfirmed` | 等待确认超时。 | `false` |
+| `unknown` | 无法确认节点是否收到了交易。 | `false` |
 
-`canReplace` 是 `true`，说明这笔交易不会再生效，可以另签一笔。是 `false`，就把原来那笔再发一次。
+## 在网页中使用
 
-## 仓单
+请通过 HTTPS 或 localhost 提供页面，以便使用 WebCrypto。公共 API 和 RPC 限制跨域请求。第三方网页通过自己的服务端代理访问，签名留在浏览器中完成。登记账户和长期仓单签名可能耗时半秒以上，建议放在 Web Worker 中执行，避免阻塞页面。
 
-```ts
-const { tx, assetId, pkg } = await chain.signIssue(me, {
-  holder, // 已登记的账户
-  retentionDays: 3650,
-  document: { number: "WR-2026-000187", goods: "电解铜", weight_kg: 25000 },
-  files: [{ name: "质检报告.pdf", data: pdf }], // 可以不给
-});
-await saveText(tx.raw);
-await saveFile(pkg); // 没有它就无法证明资料
-await chain.send(tx);
-```
+## 其他错误
 
-链上只有承诺。资料和附件在 `pkg` 里，发行人和持有人都能打开：
+SDK 的错误继承自 `EonDeedError`，用 `code` 区分类型。节点错误 `NodeError` 还带有 `rpcCode`，查询错误 `ApiError` 带有 HTTP 状态码 `status`。
 
-```ts
-const { document, files } = await chain.openPackage(holderAccount, pkg); // 同时和链上核对
-const shared = await chain.grantPackage(holderAccount, pkg, auditor); // 让另一个账户也能打开
-
-await chain.send(await chain.signTransfer(holderAccount, { assetId, to }));
-await chain.send(await chain.signRedeem(newHolderAccount, { assetId }));
-```
-
-- 资料里的数字必须是整数，小数写成字符串。
-- 附件最多 20 个，单个不超过 20 MiB，合计不超过 50 MiB。
-- 存证 3,650 天以上的仓单要多带一个 SLH-DSA 签名，SDK 会自动加上。
-- 用 `grantPackage` 给出的权限收不回来。
-
-## 密钥
-
-密钥文件和 EonDeed 钱包是同一种格式，账户可以在两边互相搬：
-
-```ts
-const me = await decryptKeyfile(await readFile("my-account.key.json", "utf8"), password);
-```
-
-`account.exportSecrets()` 给出未加密的私钥，拿到它就等于拿到账户。
-
-## 在网页里用
-
-- 页面要用 https 或者 localhost 打开。加密用的是 WebCrypto，别的情况下浏览器不提供。
-- 一次 SLH-DSA 签名要算半秒以上。登记账户、为长期仓单签名，最好放进 Web Worker。
-- `rpc.eondeed.com` 和 `api.eondeed.com` 目前不接受其他网站的网页直接请求，先从服务器上调用，或者经过自己的代理。
-
-## 错误
-
-所有错误都是 `EonDeedError`，带固定的 `code`。`TxError`、`NodeError`（节点报的错）和 `ApiError`（查询接口报的错）都是它的子类。
-
-| `code` | 含义 |
+| 错误码 | 含义 |
 |---|---|
-| `invalid_argument` | 参数不对，什么都没有签，也没有发 |
-| `not_registered`、`already_registered` | 账户还没有登记公钥，或者已经登记过 |
-| `fee_too_high` | 手续费超过 `maxFee`（默认 1 RWC，在 `connect` 里改） |
-| `wrong_chain` | 节点或资料包属于另一条链 |
-| `network` | 节点没有给出能用的答复 |
-| `bad_answer` | 节点给的内容不可能是对的，例如公钥和地址对不上 |
-| `wrong_password` | 口令不对，或者密钥文件被改动过 |
-| `not_recipient`、`cannot_open` | 这个账户没有权限，或者资料包被改动过 |
-| `document_mismatch` | 资料包完好，但不是上链的那一份 |
-| `unsupported` | 没有 WebCrypto，或者资料包的格式比 SDK 新 |
+| `invalid_argument` | 参数有误，请在签名和发送前核对。 |
+| `not_registered`、`already_registered` | 账户尚未登记公钥，或已经登记过。 |
+| `fee_too_high` | 手续费超过 `connect` 中的 `maxFee`，默认上限为 1 RWC。 |
+| `wrong_chain` | 节点或资料包属于另一条链。 |
+| `network`、`offline` | 节点或查询接口没有给出可用答复。 |
+| `bad_answer` | 返回内容不一致，例如公钥和地址不匹配。 |
+| `wrong_password` | 口令错误，或密钥文件被改动过。 |
+| `not_recipient`、`cannot_open` | 账户没有权限，或资料包验证失败。 |
+| `document_mismatch` | 资料包与链上承诺不一致。 |
+| `unsupported` | WebCrypto 不可用，或资料包格式比 SDK 支持的版本新。 |
 
 ## 开发
 
-```bash
-pnpm install
+在 [eondeed/sdk](https://github.com/eondeed/sdk) 仓库使用 pnpm 10.28.0。`test/vectors.json` 由链的 Go 实现生成，测试逐字节比对编码结果，并核对两端拒绝的无效输入是否一致。
+
+```sh
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
+pnpm pack
 ```
 
-`test/vectors.json` 由链的 Go 实现生成。测试会核对 SDK 得出的每个字节都和它相同，该拒绝的也都拒绝。
+`pnpm pack` 会构建 JavaScript 和类型声明，生成本地压缩包。CI 使用 Node.js 22 和 24 测试。推送与版本号一致的标签会创建 GitHub Release。发布到 npm 需另行执行。
 
 ## 许可证
 
-[MIT](LICENSE)
+[MIT](https://github.com/eondeed/sdk/blob/main/LICENSE)

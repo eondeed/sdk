@@ -1,5 +1,5 @@
 # 每次推送都检查。推送标签 v<版本> 时，检查通过后把安装包放到 GitHub 的发布页：
-#   git tag v0.1.0 && git push origin v0.1.0
+#   git tag v0.1.1 && git push origin v0.1.1
 name: CI
 
 on:
@@ -60,5 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           file="$(ls ./*.tgz)"
-          printf '```bash\nnpm install https://github.com/%s/releases/download/%s/%s\n```\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$(basename "$file")" > notes.md
+          printf '[SDK guide](https://docs.eondeed.com/en/sdk/) · [中文指南](https://docs.eondeed.com/zh/sdk/)\n\n' > notes.md
+          printf 'Install from npm / 从 npm 安装\n\n`npm install @eondeed/sdk@%s`.\n\nInstall from GitHub / 从 GitHub 安装\n\n' "${GITHUB_REF_NAME#v}" >> notes.md
+          printf '```bash\nnpm install https://github.com/%s/releases/download/%s/%s\n```\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$(basename "$file")" >> notes.md
           gh release create "$GITHUB_REF_NAME" "$file" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
