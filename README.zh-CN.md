@@ -6,8 +6,7 @@
 
 [English](https://github.com/eondeed/sdk/blob/main/README.md) · [快速开始](https://docs.eondeed.com/zh/quickstart/) · [SDK 指南](https://docs.eondeed.com/zh/sdk/) · [区块浏览器](https://explorer.eondeed.com/)
 
-[![npm](https://img.shields.io/npm/v/%40eondeed%2Fsdk)](https://www.npmjs.com/package/@eondeed/sdk)
-[![Monthly downloads](https://img.shields.io/npm/dm/%40eondeed%2Fsdk)](https://www.npmjs.com/package/@eondeed/sdk)
+[![npm install](https://img.shields.io/badge/npm-install-CB3837?logo=npm)](https://github.com/eondeed/sdk/releases/tag/v0.1.1)
 [![GitHub release](https://img.shields.io/github/v/release/eondeed/sdk?label=release)](https://github.com/eondeed/sdk/releases/latest)
 [![CI](https://github.com/eondeed/sdk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/eondeed/sdk/actions/workflows/ci.yml)
 [![Node.js ≥22](https://img.shields.io/badge/Node.js-%E2%89%A522-3C873A)](https://nodejs.org/)
@@ -21,10 +20,10 @@
 
 ## 安装
 
-使用 Node.js 22 或更高版本，按 ES 模块方式运行示例。在新目录中从 [npm](https://www.npmjs.com/package/@eondeed/sdk) 安装 SDK。
+使用 Node.js 22 或更高版本，按 ES 模块方式运行示例。SDK 正在等待发布到 npm 仓库。当前请在新目录中用 npm 安装 [GitHub 发布包](https://github.com/eondeed/sdk/releases/tag/v0.1.1)。
 
 ```sh
-npm install @eondeed/sdk
+npm install https://github.com/eondeed/sdk/releases/download/v0.1.1/eondeed-sdk-0.1.1.tgz
 ```
 
 ## 查询最新区块高度
