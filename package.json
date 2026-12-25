@@ -1,0 +1,53 @@
+{
+  "name": "@eondeed/sdk",
+  "version": "0.1.0",
+  "description": "Query the EonDeed chain, and sign and send transactions with post-quantum signatures.",
+  "keywords": [
+    "eondeed",
+    "blockchain",
+    "post-quantum",
+    "ml-dsa",
+    "slh-dsa",
+    "warehouse-receipt"
+  ],
+  "license": "MIT",
+  "homepage": "https://www.eondeed.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eondeed/sdk.git"
+  },
+  "bugs": "https://github.com/eondeed/sdk/issues",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.1",
+    "@noble/post-quantum": "0.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

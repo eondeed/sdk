@@ -1,0 +1,64 @@
+# 每次推送都检查。推送标签 v<版本> 时，检查通过后把安装包放到 GitHub 的发布页：
+#   git tag v0.1.0 && git push origin v0.1.0
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm pack
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: 核对版本并打包
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::标签是 $GITHUB_REF_NAME，package.json 里的版本是 $version"
+            exit 1
+          fi
+          pnpm pack
+      - name: 放到发布页
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="$(ls ./*.tgz)"
+          printf '```bash\nnpm install https://github.com/%s/releases/download/%s/%s\n```\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$(basename "$file")" > notes.md
+          gh release create "$GITHUB_REF_NAME" "$file" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
