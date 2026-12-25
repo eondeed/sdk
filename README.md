@@ -6,7 +6,8 @@
 
 [中文](https://github.com/eondeed/sdk/blob/main/README.zh-CN.md) · [Quick start](https://docs.eondeed.com/en/quickstart/) · [SDK guide](https://docs.eondeed.com/en/sdk/) · [Block explorer](https://explorer.eondeed.com/)
 
-[![npm install](https://img.shields.io/badge/npm-install-CB3837?logo=npm)](https://github.com/eondeed/sdk/releases/tag/v0.1.1)
+[![npm](https://img.shields.io/npm/v/%40eondeed%2Fsdk)](https://www.npmjs.com/package/@eondeed/sdk)
+[![Monthly downloads](https://img.shields.io/npm/dm/%40eondeed%2Fsdk)](https://www.npmjs.com/package/@eondeed/sdk)
 [![GitHub release](https://img.shields.io/github/v/release/eondeed/sdk?label=release)](https://github.com/eondeed/sdk/releases/latest)
 [![CI](https://github.com/eondeed/sdk/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/eondeed/sdk/actions/workflows/ci.yml)
 [![Node.js ≥22](https://img.shields.io/badge/Node.js-%E2%89%A522-3C873A)](https://nodejs.org/)
@@ -20,10 +21,10 @@ Use this TypeScript SDK to query [EonDeed](https://www.eondeed.com/), a test net
 
 ## Install
 
-Use Node.js 22 or later and ES modules. The [GitHub release](https://github.com/eondeed/sdk/releases/tag/v0.1.1) is available now. While npm registry publication is pending, install the release in a new directory.
+Use Node.js 22 or later and ES modules. In a new directory, install [@eondeed/sdk from npm](https://www.npmjs.com/package/@eondeed/sdk).
 
 ```sh
-npm install https://github.com/eondeed/sdk/releases/download/v0.1.1/eondeed-sdk-0.1.1.tgz
+npm install @eondeed/sdk
 ```
 
 ## Read the latest block height
